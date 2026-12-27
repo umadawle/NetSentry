@@ -1,0 +1,8 @@
+streamlit>=1.50
+scapy
+pandas
+plotly
+folium
+reportlab
+requests
+python-dotenv
