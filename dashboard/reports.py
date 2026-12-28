@@ -1,21 +1,74 @@
-import os, json, math
-import pandas as pd, plotly.express as px, plotly.graph_objects as go, folium
-import streamlit as st, streamlit.components.v1 as components
-from core import detect, services, store
-S=st.session_state
-from dashboard.charts import top, graph
+import pandas as pd
+import streamlit as st
+
+from core import store
+
+S = st.session_state
+
 
 def render(c):
-    df=c["df"]
-    alerts=c["alerts"]
-    name=c["name"]
-    verdict=c["verdict"]
-    score=c["score"]
-    reason=c["reason"]
-    iocs=c["iocs"]
-    st.download_button("Download PDF report",store.pdf(name,df,alerts,verdict,score,reason,S.ai,iocs),"netsentry_report.pdf")
-    safe_iocs = [
-        "'" + ip if isinstance(ip, str) and ip.lstrip().startswith(("=", "+", "-", "@")) else ip
-        for ip in iocs
-    ]
-    st.download_button("Download IOCs (CSV)",pd.DataFrame({"ip":safe_iocs}).to_csv(index=False),"iocs.csv")
+
+    df = c["df"]
+    alerts = c["alerts"]
+    name = c["name"]
+    verdict = c["verdict"]
+    score = c["score"]
+    reason = c["reason"]
+    iocs = c["iocs"]
+
+    st.title("📄 Security Reports")
+    st.caption("Download PCAP analysis reports and IOC information.")
+
+    # PDF Report
+    st.markdown("### 📥 PDF Security Report")
+
+    try:
+        pdf_data = store.pdf(
+            name, df, alerts, verdict, score, reason, S.ai, iocs
+        )
+
+        if pdf_data:
+            st.download_button(
+                label="Download PDF Report",
+                data=pdf_data,
+                file_name="netsentry_report.pdf",
+                mime="application/pdf",
+                width="stretch"
+            )
+        else:
+            st.warning("PDF report could not be generated.")
+
+    except Exception as e:
+        st.error(
+            f"PDF generation failed: {type(e).__name__}"
+        )
+
+    # IOC CSV Export
+    st.markdown("### 🌐 IOC Export")
+
+    if not isinstance(iocs, (list, tuple, set)):
+        iocs = []
+
+    safe_iocs = []
+
+    for ip in iocs:
+        value = str(ip)
+
+        if value.lstrip().startswith(
+            ("=", "+", "-", "@", "\t", "\r")
+        ):
+            value = "'" + value
+
+        safe_iocs.append(value)
+
+    ioc_df = pd.DataFrame({
+        "ip": safe_iocs
+    })
+
+    st.download_button(
+        label="Download IOCs (CSV)",
+        data=ioc_df.to_csv(index=False),
+        file_name="netsentry_iocs.csv",
+        mime="text/csv",
+        width="stretch"
+    )

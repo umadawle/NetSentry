@@ -13,10 +13,40 @@ def render(c):
         st.warning("No packets available.")
         return
 
-    # Ensure numeric columns are usable
-    for col in ["sport", "dport", "size", "no", "time"]:
-        if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+    # Ensure expected columns exist
+    defaults = {
+        "no": 0,
+        "time": 0,
+        "src": "",
+        "dst": "",
+        "sport": 0,
+        "dport": 0,
+        "proto": "",
+        "size": 0,
+        "flags": "",
+        "dns": "",
+        "http": "",
+        "host": "",
+        "url": "",
+        "user_agent": "",
+        "tls_sni": "",
+        "payload": 0
+    }
+
+    for col, default in defaults.items():
+        if col not in df.columns:
+            df[col] = default
+
+    # Normalize numeric columns
+    for col in ["sport", "dport", "size", "no", "time", "payload"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+
+    # Normalize text columns
+    for col in [
+        "src", "dst", "proto", "flags", "dns",
+        "http", "host", "url", "user_agent", "tls_sni"
+    ]:
+        df[col] = df[col].fillna("").astype(str)
 
     st.markdown("### 🔎 Advanced Traffic Filters")
 
@@ -29,21 +59,24 @@ def render(c):
         col1, col2, col3 = st.columns(3)
 
         with col1:
-            protocols = sorted(df["proto"].dropna().astype(str).unique())
+            protocols = sorted(df["proto"].unique())
+
             selected_protocols = st.multiselect(
                 "Protocol",
                 protocols
             )
 
         with col2:
-            sources = sorted(df["src"].dropna().astype(str).unique())
+            sources = sorted(df["src"].unique())
+
             selected_sources = st.multiselect(
                 "Source IP",
                 sources
             )
 
         with col3:
-            destinations = sorted(df["dst"].dropna().astype(str).unique())
+            destinations = sorted(df["dst"].unique())
+
             selected_destinations = st.multiselect(
                 "Destination IP",
                 destinations
@@ -54,20 +87,21 @@ def render(c):
         with col4:
             source_port = st.number_input(
                 "Source Port (0 = Any)",
-                0, 65535, 0
+                min_value=0,
+                max_value=65535,
+                value=0
             )
 
         with col5:
             destination_port = st.number_input(
                 "Destination Port (0 = Any)",
-                0, 65535, 0
+                min_value=0,
+                max_value=65535,
+                value=0
             )
 
         with col6:
-            flags_available = (
-                sorted(df["flags"].dropna().astype(str).unique())
-                if "flags" in df.columns else []
-            )
+            flags_available = sorted(df["flags"].unique())
 
             selected_flags = st.multiselect(
                 "TCP Flags",
@@ -77,14 +111,14 @@ def render(c):
         col7, col8 = st.columns(2)
 
         with col7:
-            min_size = int(df["size"].min()) if "size" in df.columns and df["size"].notna().any() else 0
-            max_size = int(df["size"].max()) if "size" in df.columns and df["size"].notna().any() else 0
+            min_size = int(df["size"].min())
+            max_size = int(df["size"].max())
 
             size_range = st.slider(
                 "Packet Size (Bytes)",
                 min_value=min_size,
-                max_value=max(max_size, min_size),
-                value=(min_size, max(max_size, min_size))
+                max_value=max_size,
+                value=(min_size, max_size)
             )
 
         with col8:
@@ -96,17 +130,17 @@ def render(c):
 
     if selected_protocols:
         filtered = filtered[
-            filtered["proto"].astype(str).isin(selected_protocols)
+            filtered["proto"].isin(selected_protocols)
         ]
 
     if selected_sources:
         filtered = filtered[
-            filtered["src"].astype(str).isin(selected_sources)
+            filtered["src"].isin(selected_sources)
         ]
 
     if selected_destinations:
         filtered = filtered[
-            filtered["dst"].astype(str).isin(selected_destinations)
+            filtered["dst"].isin(selected_destinations)
         ]
 
     if source_port:
@@ -119,23 +153,24 @@ def render(c):
             filtered["dport"] == destination_port
         ]
 
-    if selected_flags and "flags" in filtered.columns:
+    if selected_flags:
         filtered = filtered[
-            filtered["flags"].astype(str).isin(selected_flags)
+            filtered["flags"].isin(selected_flags)
         ]
 
-    if "size" in filtered.columns:
-        filtered = filtered[
-            filtered["size"].between(*size_range)
-        ]
+    filtered = filtered[
+        filtered["size"].between(*size_range)
+    ]
 
-    if suspicious_only and "no" in filtered.columns:
+       # Suspicious packet filtering
+    if suspicious_only:
         alerts = c.get("alerts", [])
 
         suspicious_numbers = {
             a.get("packet")
             for a in alerts
-            if a.get("packet") is not None
+            if isinstance(a, dict)
+            and a.get("packet") is not None
         }
 
         if suspicious_numbers:
@@ -144,67 +179,3 @@ def render(c):
             ]
         else:
             filtered = filtered.iloc[0:0]
-
-    if q:
-        mask = filtered.astype(str).apply(
-            lambda col: col.str.contains(
-                q,
-                case=False,
-                regex=False,
-                na=False
-            )
-        ).any(axis=1)
-
-        filtered = filtered[mask]
-
-    # Results
-
-    st.markdown("---")
-    st.subheader("📊 Filter Results")
-
-    a, b, d = st.columns(3)
-
-    a.metric("Total Packets", f"{len(df):,}")
-    b.metric("Matching Packets", f"{len(filtered):,}")
-    d.metric(
-        "Filtered Out",
-        f"{len(df) - len(filtered):,}"
-    )
-
-    st.dataframe(
-        filtered.head(10000),
-        width="stretch",
-        hide_index=True
-    )
-
-       # Export
-
-    st.markdown("### 📥 Export Filtered Results")
-
-    x, y = st.columns(2)
-
-    safe_filtered = filtered.copy()
-    for col in safe_filtered.columns:
-        if safe_filtered[col].dtype == "object":
-            safe_filtered[col] = safe_filtered[col].map(
-                lambda v: "'" + v if isinstance(v, str) and
-                v.lstrip().startswith(("=", "+", "-", "@")) else v
-            )
-
-    with x:
-        st.download_button(
-            "Download CSV",
-            safe_filtered.to_csv(index=False),
-            "filtered_packets.csv",
-            "text/csv",
-            width="stretch"
-        )
-
-    with y:
-        st.download_button(
-            "Download JSON",
-            filtered.to_json(orient="records", indent=2),
-            "filtered_packets.json",
-            "application/json",
-            width="stretch"
-        )
