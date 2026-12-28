@@ -6,3 +6,4 @@ folium
 reportlab
 requests
 python-dotenv
+npytest

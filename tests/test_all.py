@@ -65,7 +65,7 @@ def test_files_storage_pdf(tmp_path,monkeypatch):
     assert store.restore("c",a)[0]["status"]=="Resolved"
     assert store.pdf("x",CASES["Port scan"],a,"SUSPICIOUS",20,"r","",[]).startswith(b"%PDF")
 
-PAGES=["Overview","Packets","Network","Alerts","Intelligence","AI investigator","Reports","Compare","History","Settings"]
+PAGES=["Overview","Packets","Network","Alerts","Intelligence","AI Investigator","Reports","Compare","History","Settings"]
 def test_new_rules():
     names=lambda d:[a["detection"] for a in detect.detect(d)]
     port=lambda i:i+1
@@ -81,15 +81,15 @@ def test_app(tmp_path,monkeypatch):
     monkeypatch.setattr(services,"investigate",lambda *a:"mock finding")
     at=AppTest.from_file(os.path.abspath("app.py"),default_timeout=60).run()
     at.sidebar.checkbox[0].check().run()
-    go=lambda p:at.sidebar.radio[0].set_value(p).run()
+    go=lambda p:next(r for r in at.sidebar.radio if r.label=="Workspace").set_value(p).run()
     press=lambda label:next(b for b in at.button if b.label==label).click().run()
     for p in PAGES: go(p); assert not at.exception,p
     go("Network"); press("Locate external hosts"); assert not at.exception
-    go("Intelligence"); press("Look up"); assert not at.exception
-    go("AI investigator"); press("Investigate"); assert any("mock finding" in m.value for m in at.markdown)
+    go("Intelligence"); press("Run IOC enrichment"); assert not at.exception
+    go("AI Investigator"); press("Investigate"); assert any("mock finding" in m.value for m in at.markdown)
     go("Alerts"); next(s for s in at.selectbox if s.label=="New status").set_value("Resolved"); press("Update status")
     assert store.db().execute("select status from incidents").fetchone()[0]=="Resolved"
-    go("Settings"); at.number_input[0].set_value(33); press("Save thresholds")
+    go("Settings"); at.number_input[0].set_value(33); press("Save Thresholds")
     assert store.load_thresholds(detect.DEFAULTS)["scan_ports"]==33
 
 def test_compare_view():
@@ -113,3 +113,7 @@ def test_ioc_extraction_and_verdict():
     sc, ev = ioc.score([{"type":"ip","value":"8.8.8.8","virustotal":{"malicious":True}}], [])
     assert sc == 30 and ev
     assert ioc.verdict(0, 30, [{"checked":True,"type":"ip","value":"8.8.8.8"}], [])[0] == "INCONCLUSIVE"
+
+
+
+

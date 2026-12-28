@@ -87,12 +87,49 @@ def detect(df, t=DEFAULTS):
     return out
 
 def verdict(df, alerts, bad_ips=()):
-    weight={"Critical":45,"High":25,"Medium":12,"Low":4,"Informational":1}
-    live=[a for a in alerts if a["status"]!="False positive" and a["severity"]!="Informational"]
-    score=min(100,int(sum(weight[a["severity"]]*a["confidence"]/100 for a in live)+30*len(bad_ips)))
-    strong=[a for a in live if a["severity"] in ("Critical","High") and a["confidence"]>=70]
-    if len(df)<20: return "INCONCLUSIVE",score,"Fewer than 20 packets: too little evidence."
-    if bad_ips and strong or len({a["detection"] for a in strong})>=2:
-        return "MALICIOUS",score,f"{len(strong)} strong detections and {len(bad_ips)} flagged IPs corroborate each other."
-    if live or bad_ips: return "SUSPICIOUS",score,f"{len(live)} alerts and {len(bad_ips)} flagged IPs need analyst review; not conclusive."
-    return "CLEAN",score,"No rule crossed its threshold. This does not prove the traffic is safe."
+    weight = {
+        "Critical": 45,
+        "High": 25,
+        "Medium": 12,
+        "Low": 4,
+        "Informational": 1
+    }
+
+    live = [
+        a for a in alerts
+        if a["status"] != "False positive"
+        and a["severity"] != "Informational"
+    ]
+
+    score = min(
+        100,
+        int(
+            sum(weight[a["severity"]] * a["confidence"] / 100 for a in live)
+            + 30 * len(bad_ips)
+        )
+    )
+
+    strong = [
+        a for a in live
+        if a["severity"] in ("Critical", "High")
+        and a["confidence"] >= 70
+    ]
+
+    if len(df) < 20:
+        return "INCONCLUSIVE", score, "Fewer than 20 packets: too little evidence."
+
+    if (bad_ips and strong) or len({a["detection"] for a in strong}) >= 2:
+        return "MALICIOUS", score, (
+            f"{len(strong)} strong detections and "
+            f"{len(bad_ips)} flagged IPs corroborate each other."
+        )
+
+    if live or bad_ips:
+        return "SUSPICIOUS", score, (
+            f"{len(live)} alerts and {len(bad_ips)} flagged IPs "
+            "need analyst review; not conclusive."
+        )
+
+    return "CLEAN", score, (
+        "No rule crossed its threshold. This does not prove the traffic is safe."
+    )

@@ -14,4 +14,8 @@ def render(c):
     reason=c["reason"]
     iocs=c["iocs"]
     st.download_button("Download PDF report",store.pdf(name,df,alerts,verdict,score,reason,S.ai,iocs),"netsentry_report.pdf")
-    st.download_button("Download IOCs (CSV)",pd.DataFrame({"ip":iocs}).to_csv(index=False),"iocs.csv")
+    safe_iocs = [
+        "'" + ip if isinstance(ip, str) and ip.lstrip().startswith(("=", "+", "-", "@")) else ip
+        for ip in iocs
+    ]
+    st.download_button("Download IOCs (CSV)",pd.DataFrame({"ip":safe_iocs}).to_csv(index=False),"iocs.csv")

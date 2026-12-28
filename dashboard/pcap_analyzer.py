@@ -177,16 +177,24 @@ def render(c):
         hide_index=True
     )
 
-    # Export
+       # Export
 
     st.markdown("### 📥 Export Filtered Results")
 
     x, y = st.columns(2)
 
+    safe_filtered = filtered.copy()
+    for col in safe_filtered.columns:
+        if safe_filtered[col].dtype == "object":
+            safe_filtered[col] = safe_filtered[col].map(
+                lambda v: "'" + v if isinstance(v, str) and
+                v.lstrip().startswith(("=", "+", "-", "@")) else v
+            )
+
     with x:
         st.download_button(
             "Download CSV",
-            filtered.to_csv(index=False),
+            safe_filtered.to_csv(index=False),
             "filtered_packets.csv",
             "text/csv",
             width="stretch"
@@ -200,94 +208,3 @@ def render(c):
             "application/json",
             width="stretch"
         )
-
-    # Packet inspection
-
-    st.markdown("---")
-    st.subheader("🔬 Packet Inspection")
-
-    available_numbers = filtered["no"].dropna().astype(int).tolist()
-
-    if available_numbers:
-
-        packet_number = st.selectbox(
-            "Select Packet Number",
-            available_numbers
-        )
-
-        packet = filtered[
-            filtered["no"] == packet_number
-        ]
-
-        if not packet.empty:
-            st.json(
-                packet.astype(str).to_dict("records")[0]
-            )
-
-    else:
-        st.info("No packets available for inspection with current filters.")
-
-    # TCP conversations
-
-    st.markdown("---")
-    st.subheader("🔗 TCP Conversations")
-
-    if {"proto", "src", "sport", "dst", "dport", "size", "flags"}.issubset(df.columns):
-
-        tcp = df[df["proto"] == "TCP"]
-
-        if not tcp.empty:
-
-            conversations = (
-                tcp.groupby(
-                    ["src", "sport", "dst", "dport"],
-                    dropna=False
-                )
-                .agg(
-                    packets=("no", "size"),
-                    bytes=("size", "sum"),
-                    flags=(
-                        "flags",
-                        lambda f: " ".join(
-                            sorted(set(f.dropna().astype(str)))
-                        )
-                    )
-                )
-                .reset_index()
-            )
-
-            st.dataframe(
-                conversations,
-                width="stretch",
-                hide_index=True
-            )
-        else:
-            st.info("No TCP conversations found.")
-
-    # DNS and HTTP
-
-    st.markdown("---")
-    st.subheader("🌐 DNS and HTTP Traffic")
-
-    if {"dns", "http"}.issubset(df.columns):
-
-        dns_http = df[
-            (df["dns"].fillna("").astype(str) != "") |
-            (df["http"].fillna("").astype(str) != "")
-        ]
-
-        st.dataframe(
-            dns_http[
-                [
-                    col for col in
-                    ["no", "src", "dst", "dns", "http"]
-                    if col in dns_http.columns
-                ]
-            ],
-            width="stretch",
-            hide_index=True
-        )
-
-        if dns_http.empty:
-            st.info("No DNS or HTTP details found.")
-
